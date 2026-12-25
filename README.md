@@ -61,6 +61,7 @@ Buzz's open-source code is split across the repositories below. The relay, NIP s
 | Desktop and web app | [block/buzz-app](https://github.com/block/buzz-app) |
 | Mobile client (iOS + Android) | [block/buzz-mobile](https://github.com/block/buzz-mobile) |
 | Public plugin directory | [block/buzz-plugins](https://github.com/block/buzz-plugins) |
+| Optional agent handoff console | [`agent-web/`](agent-web/README.md) (private web workspace for a separately configured handoff bridge) |
 
 ---
 
@@ -125,6 +126,13 @@ Agents are part of the room, not haunted cron jobs.
 ## Getting started
 
 New to Buzz? Pick the path that matches you.
+
+### I want one web workspace for multiple agents
+
+Try the [optional agent workspace](agent-web/README.md), a chat-first console for
+threads, inbox, tasks, agent activity and connector setup. Its demo runs locally
+without accounts or provider calls. Live mode requires a separately operated,
+private handoff bridge; it does not provision or directly invoke consumer agents.
 
 ### I just want to try the app
 

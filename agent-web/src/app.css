@@ -1,0 +1,100 @@
+html,
+body,
+#root {
+  margin: 0;
+  min-height: 100%;
+}
+body {
+  font-family: "Inter Variable", Inter, system-ui, sans-serif;
+}
+.connection-dialog {
+  color-scheme: dark;
+  --dialog-text: #f0f0f3;
+  --dialog-bg: #1b1c20;
+  --dialog-line: #47444e;
+  --dialog-muted: #a4a6b0;
+  --dialog-input: #131416;
+  --dialog-button: #26272c;
+  --dialog-accent: #c3adff;
+  --dialog-on-accent: #1c1825;
+  --dialog-danger: #f2a2a3;
+  color: var(--dialog-text);
+  background: var(--dialog-bg);
+  border: 1px solid var(--dialog-line);
+  border-radius: 20px;
+  max-width: min(440px, calc(100vw - 48px));
+  padding: 26px;
+  box-shadow: 0 24px 80px #0007;
+}
+#root:has(.buzz-workspace[data-theme="light"]) .connection-dialog {
+  color-scheme: light;
+  --dialog-text: #22242b;
+  --dialog-bg: #fff;
+  --dialog-line: #c5c7d0;
+  --dialog-muted: #5b606d;
+  --dialog-input: #f7f8fa;
+  --dialog-button: #eeeff3;
+  --dialog-accent: #7251c6;
+  --dialog-on-accent: #fff;
+  --dialog-danger: #b53a44;
+}
+.connection-dialog::backdrop {
+  background: #10101599;
+  backdrop-filter: blur(5px);
+}
+.connection-dialog h2 {
+  font-size: 19px;
+  margin: 0 0 14px;
+}
+.connection-dialog p {
+  line-height: 1.55;
+  color: var(--dialog-muted);
+  font-size: 14px;
+}
+.connection-dialog label {
+  display: block;
+  margin: 23px 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.connection-dialog input {
+  box-sizing: border-box;
+  width: 100%;
+  background: var(--dialog-input);
+  border: 1px solid var(--dialog-line);
+  border-radius: 9px;
+  color: inherit;
+  padding: 12px;
+  font: inherit;
+}
+.connection-dialog :focus-visible {
+  outline: 2px solid var(--dialog-accent);
+  outline-offset: 3px;
+}
+.connection-dialog .connect-error {
+  color: var(--dialog-danger);
+}
+.connect-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 25px;
+}
+.connect-actions button {
+  background: var(--dialog-button);
+  color: inherit;
+  border: 0;
+  border-radius: 8px;
+  padding: 10px 18px;
+  font: inherit;
+  cursor: pointer;
+}
+.connect-actions button[type="submit"] {
+  background: var(--dialog-accent);
+  color: var(--dialog-on-accent);
+  font-weight: 650;
+}
+.connect-actions button:disabled {
+  opacity: 0.48;
+  cursor: default;
+}

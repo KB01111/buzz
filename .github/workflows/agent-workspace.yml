@@ -1,0 +1,49 @@
+name: Agent Workspace CI
+
+on:
+  pull_request:
+    paths:
+      - "agent-web/**"
+      - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
+      - "package.json"
+      - "biome.json"
+      - ".github/workflows/agent-workspace.yml"
+      - ".github/actions/setup/**"
+  push:
+    branches: [main]
+    paths:
+      - "agent-web/**"
+      - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
+      - "package.json"
+      - "biome.json"
+      - ".github/workflows/agent-workspace.yml"
+      - ".github/actions/setup/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: agent-workspace-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/setup
+        with:
+          pnpm: "true"
+      - run: pnpm -C agent-web check
+      - run: pnpm -C agent-web build
+      - name: Install Chromium
+        run: cd agent-web && pnpm exec playwright install chromium
+      - name: Install Chromium system dependencies
+        run: cd agent-web && ../scripts/ci-apt-retry.sh pnpm exec playwright install-deps chromium
+      - name: Browser smoke tests
+        run: pnpm -C agent-web exec playwright test
