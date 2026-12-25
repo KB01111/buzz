@@ -37,6 +37,15 @@ test("demo desktop requires an explicit recipient and renders submitted tasks", 
     "data-theme",
     "light",
   );
+  await page
+    .getByRole("complementary", { name: "Workspace navigation" })
+    .getByRole("button", { name: "Connect live bridge", exact: true })
+    .click();
+  const dialog = page.getByRole("dialog", {
+    name: "Connect to your handoff bridge",
+  });
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toHaveCSS("background-color", "rgb(255, 255, 255)");
 });
 test("mobile threads open and use bottom navigation with no horizontal overflow", async ({
   page,
@@ -216,7 +225,10 @@ test("uncertain non-idempotent reply requires reconciliation, never resends the 
   await expect(
     row.getByRole("button", { name: "Cancel task", exact: true }),
   ).toBeDisabled();
-  await expect(page.getByLabel(`Reply to ${agentName}`)).toHaveCount(0);
+  await expect(page.getByLabel(`Reply to ${agentName}`)).toHaveValue(
+    "My original reply",
+  );
+  await expect(page.getByLabel(`Reply to ${agentName}`)).toBeDisabled();
   expect(replyCount).toBe(1);
   refreshAllowed = true;
   await page
@@ -225,11 +237,26 @@ test("uncertain non-idempotent reply requires reconciliation, never resends the 
   await expect(
     row.getByRole("button", { name: "Reply", exact: true }),
   ).toBeEnabled();
-  await row.getByRole("button", { name: "Reply", exact: true }).click();
-  await expect(page.getByLabel(`Reply to ${agentName}`)).toBeEmpty();
+  await expect(page.getByLabel(`Reply to ${agentName}`)).toHaveValue(
+    "My original reply",
+  );
   await expect(
     row.getByRole("button", { name: "Send reply", exact: true }),
   ).toBeDisabled();
+  await row.getByRole("button", { name: "Close", exact: true }).click();
+  await row.getByRole("button", { name: "Reply", exact: true }).click();
+  await expect(page.getByLabel(`Reply to ${agentName}`)).toHaveValue(
+    "My original reply",
+  );
+  await expect(
+    row.getByRole("button", { name: "Send reply", exact: true }),
+  ).toBeDisabled();
+  await row
+    .getByRole("button", { name: "I checked; enable reply retry", exact: true })
+    .click();
+  await expect(
+    row.getByRole("button", { name: "Send reply", exact: true }),
+  ).toBeEnabled();
   expect(replyCount).toBe(1);
   await expect(row.getByText(agentName, { exact: true })).toBeVisible();
   await row.getByRole("button", { name: "Handoff", exact: true }).click();
@@ -346,4 +373,288 @@ test("live creation opens the returned ID and accepted dispatch retires its key"
   expect(keys).toHaveLength(3);
   expect(keys[0]).not.toBe(keys[1]);
   expect(keys[1]).toBe(keys[2]);
+});
+
+test("dark dim text has WCAG AA contrast on dark workspace surfaces", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const scores = await page.locator(".buzz-workspace").evaluate((el) => {
+    const css = getComputedStyle(el);
+    const luminance = (value: string) => {
+      const h = value.trim().replace(/^#/, "");
+      const rgb = [0, 2, 4]
+        .map((i) => Number.parseInt(h.slice(i, i + 2), 16) / 255)
+        .map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+      return rgb[0] * 0.2126 + rgb[1] * 0.7152 + rgb[2] * 0.0722;
+    };
+    const dim = luminance(css.getPropertyValue("--dim"));
+    return ["--bg", "--sidebar", "--panel", "--panel-hover", "--raised"].map(
+      (surface) => {
+        const background = luminance(css.getPropertyValue(surface));
+        return (
+          (Math.max(dim, background) + 0.05) /
+          (Math.min(dim, background) + 0.05)
+        );
+      },
+    );
+  });
+  for (const score of scores) expect(score).toBeGreaterThanOrEqual(4.5);
+});
+test("incoming updates preserve reading position until near bottom or on send", async ({
+  page,
+}) => {
+  const at = "2026-01-01T10:00:00Z";
+  const messages = Array.from({ length: 35 }, (_, i) => ({
+    id: `msg-${i}`,
+    threadId: "thread",
+    role: "agent",
+    agentId: "peer",
+    text: `Message ${i} — ${"Long content to create a scrollable conversation. ".repeat(5)}`,
+    createdAt: at,
+  }));
+  const snapshot = {
+    mode: "live",
+    generatedAt: at,
+    ownerIdentity: { id: "owner", name: "Operator" },
+    agents: [
+      {
+        id: "peer",
+        name: "Peer",
+        kind: "custom",
+        description: "Fixture",
+        availability: "verified",
+        capabilities: [],
+        lastSeenAt: at,
+      },
+    ],
+    threads: [
+      {
+        id: "thread",
+        title: "Long conversation",
+        createdAt: at,
+        updatedAt: at,
+        participants: ["peer"],
+        messages,
+      },
+    ],
+    tasks: [],
+    connections: [],
+  };
+  await page.route("**/api/workspace", (route) =>
+    route.fulfill({ json: snapshot }),
+  );
+  await page.route("**/api/dispatch", (route) => {
+    messages.push({
+      id: "own-send",
+      threadId: "thread",
+      role: "user",
+      agentId: "owner",
+      text: "My own send",
+      createdAt: at,
+    });
+    return route.fulfill({ json: snapshot });
+  });
+  await page.goto("/");
+  await page
+    .getByRole("complementary", { name: "Workspace navigation" })
+    .getByRole("button", { name: "Connect live bridge", exact: true })
+    .click();
+  const dialog = page.getByRole("dialog", {
+    name: "Connect to your handoff bridge",
+  });
+  await dialog.getByLabel("Workspace owner token").fill("fixture-only");
+  await dialog.getByRole("button", { name: "Connect", exact: true }).click();
+  const region = page.getByRole("region", { name: "Thread messages" });
+  await expect(
+    region.getByRole("heading", { name: "Long conversation" }),
+  ).toBeVisible();
+  const distance = () =>
+    region.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight);
+  await expect.poll(distance).toBeLessThan(35);
+  await region.evaluate((el) => {
+    el.scrollTop = 20;
+  });
+  await expect.poll(() => region.evaluate((el) => el.scrollTop)).toBe(20);
+  messages.push({
+    id: "incoming",
+    threadId: "thread",
+    role: "agent",
+    agentId: "peer",
+    text: "Background update",
+    createdAt: at,
+  });
+  await page
+    .getByRole("button", { name: "Refresh workspace", exact: true })
+    .click();
+  await expect(
+    region.getByText("Background update", { exact: true }),
+  ).toBeAttached();
+  await expect.poll(() => region.evaluate((el) => el.scrollTop)).toBe(20);
+  await region.evaluate((el) => {
+    el.scrollTop = el.scrollHeight;
+  });
+  await expect.poll(distance).toBeLessThan(35);
+  messages.push({
+    id: "incoming2",
+    threadId: "thread",
+    role: "agent",
+    agentId: "peer",
+    text: "Near bottom update",
+    createdAt: at,
+  });
+  await page
+    .getByRole("button", { name: "Refresh workspace", exact: true })
+    .click();
+  await expect(
+    region.getByText("Near bottom update", { exact: true }),
+  ).toBeVisible();
+  await expect.poll(distance).toBeLessThan(35);
+  await region.evaluate((el) => {
+    el.scrollTop = 20;
+  });
+  await expect.poll(() => region.evaluate((el) => el.scrollTop)).toBe(20);
+  await page.getByLabel("Send to").selectOption("peer");
+  await page.getByLabel("Message", { exact: true }).fill("My own send");
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(region.getByText("My own send", { exact: true })).toBeVisible();
+  await expect.poll(distance).toBeLessThan(35);
+});
+
+test("unconfirmed thread title survives refresh and completed proactive tasks leave inbox", async ({
+  page,
+}) => {
+  const at = "2026-01-01T10:00:00Z";
+  const thread = {
+    id: "existing",
+    title: "Existing thread",
+    createdAt: at,
+    updatedAt: at,
+    participants: ["peer"],
+    messages: [],
+  };
+  const base = {
+    threadId: thread.id,
+    agentId: "owner",
+    fromAgentId: "peer",
+    createdAt: at,
+    updatedAt: at,
+    source: "proactive",
+  };
+  const snapshot = {
+    mode: "live",
+    generatedAt: at,
+    ownerIdentity: { id: "owner", name: "Operator" },
+    agents: [
+      {
+        id: "peer",
+        name: "Peer",
+        kind: "custom",
+        description: "Fixture",
+        availability: "verified",
+        capabilities: [],
+        lastSeenAt: at,
+      },
+    ],
+    threads: [thread],
+    tasks: [
+      {
+        ...base,
+        id: "active",
+        request: "Active proactive",
+        status: "submitted",
+      },
+      {
+        ...base,
+        id: "completed",
+        request: "Completed proactive",
+        status: "completed",
+      },
+      {
+        ...base,
+        id: "canceled",
+        request: "Canceled proactive",
+        status: "canceled",
+      },
+    ],
+    connections: [],
+  };
+  let refreshAllowed = true,
+    creates = 0;
+  await page.route("**/api/workspace", (route) =>
+    route.fulfill({
+      status: refreshAllowed ? 200 : 503,
+      json: refreshAllowed ? snapshot : { error: "Test mailbox unavailable" },
+    }),
+  );
+  await page.route("**/api/threads", (route) => {
+    creates++;
+    refreshAllowed = false;
+    return route.fulfill({
+      status: 503,
+      json: {
+        error: "The bridge operation is unconfirmed.",
+        mutationOutcome: "unconfirmed",
+      },
+    });
+  });
+  await page.goto("/");
+  await page
+    .getByRole("complementary", { name: "Workspace navigation" })
+    .getByRole("button", { name: "Connect live bridge", exact: true })
+    .click();
+  const dialog = page.getByRole("dialog", {
+    name: "Connect to your handoff bridge",
+  });
+  await dialog.getByLabel("Workspace owner token").fill("fixture-only");
+  await dialog.getByRole("button", { name: "Connect", exact: true }).click();
+  const nav = page.getByRole("navigation", { name: "Main navigation" });
+  await expect(page.getByText("Live mode", { exact: true })).toBeVisible();
+  await nav.getByRole("button", { name: /^Inbox/ }).click();
+  const main = page.getByRole("main");
+  await expect(
+    main.getByRole("heading", { name: "Active proactive", exact: true }),
+  ).toBeVisible();
+  await expect(
+    main.getByRole("heading", { name: "Completed proactive", exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    main.getByRole("heading", { name: "Canceled proactive", exact: true }),
+  ).toHaveCount(0);
+  await nav.getByRole("button", { name: /^Tasks/ }).click();
+  await expect(
+    main.getByRole("heading", { name: "Completed proactive", exact: true }),
+  ).toBeVisible();
+  await expect(
+    main.getByRole("heading", { name: "Canceled proactive", exact: true }),
+  ).toBeVisible();
+  await nav.getByRole("button", { name: "Threads", exact: true }).click();
+  await main.getByRole("button", { name: "New thread", exact: true }).click();
+  const title = main.getByLabel("Thread title");
+  await title.fill("Preserved title");
+  const create = main.getByRole("button", {
+    name: "Create thread",
+    exact: true,
+  });
+  await create.click();
+  await expect(main.getByRole("alert")).toContainText("unconfirmed");
+  await expect(title).toHaveValue("Preserved title");
+  await expect(title).toBeDisabled();
+  await expect(create).toBeDisabled();
+  expect(creates).toBe(1);
+  refreshAllowed = true;
+  await page
+    .getByRole("button", { name: "Refresh workspace", exact: true })
+    .click();
+  await expect(title).toBeEnabled();
+  await expect(title).toHaveValue("Preserved title");
+  await expect(create).toBeDisabled();
+  await main
+    .getByRole("button", {
+      name: "I checked; enable thread retry",
+      exact: true,
+    })
+    .click();
+  await expect(create).toBeEnabled();
+  expect(creates).toBe(1);
 });

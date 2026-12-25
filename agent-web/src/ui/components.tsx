@@ -13,16 +13,15 @@ import {
   taskTone,
 } from "./model.ts";
 import { Icon, type IconName } from "./Icons.tsx";
+const dateFormatter = new Intl.DateTimeFormat(undefined, {
+  month: "short",
+  day: "numeric",
+  hour: "numeric",
+  minute: "2-digit",
+});
 export const formatDate = (date: string) => {
   const d = new Date(date);
-  return Number.isNaN(d.getTime())
-    ? "Unknown time"
-    : new Intl.DateTimeFormat(undefined, {
-        month: "short",
-        day: "numeric",
-        hour: "numeric",
-        minute: "2-digit",
-      }).format(d);
+  return Number.isNaN(d.getTime()) ? "Unknown time" : dateFormatter.format(d);
 };
 export const agentName = (list: AgentInfo[], id?: string) =>
   list.find((a) => a.id === id)?.name ?? (id ? "Unknown agent" : "Workspace");

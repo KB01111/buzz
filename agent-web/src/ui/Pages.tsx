@@ -39,6 +39,8 @@ interface Props {
   busy: boolean;
   creating: boolean;
   newTitle: string;
+  retryRequired: boolean;
+  authorizeRetry: () => void;
   setCreating: (v: boolean) => void;
   setNewTitle: (v: string) => void;
   createThread: (e: FormEvent) => void;
@@ -61,6 +63,8 @@ export function Pages({
   busy,
   creating,
   newTitle,
+  retryRequired,
+  authorizeRetry,
   setCreating,
   setNewTitle,
   createThread,
@@ -106,11 +110,27 @@ export function Pages({
                     disabled={busy}
                   />
                 </div>
+                {retryRequired && (
+                  <div className="context-card">
+                    <p>
+                      Creation was unconfirmed. Inspect the refreshed thread
+                      list before retrying to avoid duplicate threads.
+                    </p>
+                    <button
+                      type="button"
+                      className="secondary-button"
+                      disabled={busy}
+                      onClick={authorizeRetry}
+                    >
+                      I checked; enable thread retry
+                    </button>
+                  </div>
+                )}
                 <div className="card-actions">
                   <button
                     type="submit"
                     className="primary-button"
-                    disabled={busy || !newTitle.trim()}
+                    disabled={busy || retryRequired || !newTitle.trim()}
                   >
                     Create thread
                   </button>
@@ -335,6 +355,8 @@ interface TaskRowProps {
   busy: boolean;
   replyTask: string;
   replyText: string;
+  retryRequired: boolean;
+  authorizeRetry: () => void;
   setReplyTask: (id: string) => void;
   setReplyText: (value: string) => void;
   reply: (event: FormEvent) => void;
@@ -349,6 +371,8 @@ export function TaskRow({
   busy,
   replyTask,
   replyText,
+  retryRequired,
+  authorizeRetry,
   setReplyTask,
   setReplyText,
   reply,
@@ -387,7 +411,7 @@ export function TaskRow({
             Open thread
           </button>
         </div>
-        {replyTask === task.id && activeTask(task) && (
+        {replyTask === task.id && (activeTask(task) || replyText.trim()) && (
           <form
             onSubmit={reply}
             className="form-stack"
@@ -400,24 +424,42 @@ export function TaskRow({
                 value={replyText}
                 onChange={(e) => setReplyText(e.target.value)}
                 rows={3}
-                disabled={busy}
+                disabled={busy || !activeTask(task)}
               />
             </div>
+            {retryRequired && activeTask(task) && (
+              <div className="context-card">
+                <p>
+                  The reply was unconfirmed. Inspect the refreshed task history
+                  before retrying to avoid duplicate messages.
+                </p>
+                <button
+                  type="button"
+                  className="secondary-button"
+                  disabled={busy}
+                  onClick={authorizeRetry}
+                >
+                  I checked; enable reply retry
+                </button>
+              </div>
+            )}
             <div className="card-actions">
               <button
                 type="submit"
                 className="primary-button"
-                disabled={busy || !replyText.trim()}
+                disabled={
+                  busy ||
+                  retryRequired ||
+                  !activeTask(task) ||
+                  !replyText.trim()
+                }
               >
                 Send reply
               </button>
               <button
                 type="button"
                 className="secondary-button"
-                onClick={() => {
-                  setReplyTask("");
-                  setReplyText("");
-                }}
+                onClick={() => setReplyTask("")}
               >
                 Close
               </button>
@@ -426,17 +468,14 @@ export function TaskRow({
         )}
       </div>
       <div className="list-row-actions">
-        {activeTask(task) && (
+        {(activeTask(task) || replyText.trim()) && (
           <button
             type="button"
             className="secondary-button"
             disabled={busy}
-            onClick={() => {
-              setReplyTask(task.id);
-              setReplyText("");
-            }}
+            onClick={() => setReplyTask(task.id)}
           >
-            Reply
+            {activeTask(task) ? "Reply" : "View draft"}
           </button>
         )}
         <button

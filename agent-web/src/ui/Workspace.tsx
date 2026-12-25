@@ -63,7 +63,10 @@ export default function Workspace({
   const [recipient, setRecipient] = useState("");
   const [handoffTask, setHandoffTask] = useState("");
   const [replyTask, setReplyTask] = useState("");
-  const [replyText, setReplyText] = useState("");
+  const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
+  const [replyRetry, setReplyRetry] = useState<Record<string, boolean>>({});
+  const [createRetry, setCreateRetry] = useState(false);
+  const [ownSendSequence, setOwnSendSequence] = useState(0);
   const generation = useRef(0);
   const session = useRef(0);
   const busyRef = useRef(false);
@@ -97,7 +100,10 @@ export default function Workspace({
     setDrafts({});
     setHandoffTask("");
     setReplyTask("");
-    setReplyText("");
+    setReplyDrafts({});
+    setReplyRetry({});
+    setCreateRetry(false);
+    setOwnSendSequence(0);
     setCreating(false);
     setNewTitle("");
     intents.current.clear();
@@ -175,7 +181,7 @@ export default function Workspace({
       t.status === "input_required" ||
       t.status === "failed" ||
       t.status === "expired" ||
-      t.source === "proactive",
+      (t.source === "proactive" && activeTask(t)),
   );
   const working = tasks.filter(activeTask);
   const canSend = Boolean(
@@ -190,6 +196,7 @@ export default function Workspace({
   );
   const selectedHandoff = visibleTasks.find((t) => t.id === handoffTask);
   const selectedReply = tasks.find((t) => t.id === replyTask);
+  const replyText = replyDrafts[replyTask] ?? "";
   const connection = snapshot?.connections.find((c) => c.kind === "bridge");
   const title =
     page === "chat"
@@ -264,28 +271,39 @@ export default function Workspace({
     setRecipient("");
     setHandoffTask("");
     setReplyTask("");
-    setReplyText("");
   };
   const navigate = (next: Page) => {
     setPage(next);
     setHandoffTask("");
     setReplyTask("");
-    setReplyText("");
   };
   const createThread = async (event: FormEvent) => {
     event.preventDefault();
     const value = newTitle.trim();
-    if (!value || busy || snapshot?.mode !== mode) return;
+    if (
+      !value ||
+      busy ||
+      createRetry ||
+      refreshRequired.current ||
+      snapshot?.mode !== mode
+    )
+      return;
     await mutation(
       () => api.createThread({ title: value }),
       ({ createdThreadId }) => {
         setNewTitle("");
         setCreating(false);
+        setCreateRetry(false);
         openThread(createdThreadId);
       },
-      () => {
-        setNewTitle("");
-        setCreating(false);
+      (outcome) => {
+        if (outcome === "accepted_refresh_required") {
+          setNewTitle("");
+          setCreating(false);
+          setCreateRetry(false);
+        } else {
+          setCreateRetry(true);
+        }
       },
     );
   };
@@ -319,6 +337,7 @@ export default function Workspace({
       setDrafts((prev) => ({ ...prev, [draftKey]: "" }));
       setHandoffTask("");
       intents.current.delete(fingerprint);
+      setOwnSendSequence((n) => n + 1);
     };
     await mutation(
       () =>
@@ -346,17 +365,24 @@ export default function Workspace({
       !selectedReply ||
       !activeTask(selectedReply) ||
       !replyText.trim() ||
-      busy
+      busy ||
+      refreshRequired.current ||
+      replyRetry[selectedReply.id]
     )
       return;
     const clear = () => {
       setReplyTask("");
-      setReplyText("");
+      setReplyDrafts((prev) => ({ ...prev, [selectedReply.id]: "" }));
+      setReplyRetry((prev) => ({ ...prev, [selectedReply.id]: false }));
+      setOwnSendSequence((n) => n + 1);
     };
     await mutation(
       () => api.reply({ taskId: selectedReply.id, text: replyText.trim() }),
       clear,
-      clear,
+      (outcome) => {
+        if (outcome === "accepted_refresh_required") clear();
+        else setReplyRetry((prev) => ({ ...prev, [selectedReply.id]: true }));
+      },
     );
   };
   const modeBadge = mode === "demo" ? "Demo workspace" : "Live bridge";
@@ -410,9 +436,15 @@ export default function Workspace({
       ownerId={ownerId}
       busy={busy || needsRefresh}
       replyTask={replyTask}
-      replyText={replyText}
+      replyText={replyDrafts[task.id] ?? ""}
+      retryRequired={Boolean(replyRetry[task.id])}
+      authorizeRetry={() =>
+        setReplyRetry((prev) => ({ ...prev, [task.id]: false }))
+      }
       setReplyTask={setReplyTask}
-      setReplyText={setReplyText}
+      setReplyText={(value) =>
+        setReplyDrafts((prev) => ({ ...prev, [task.id]: value }))
+      }
       reply={reply}
       openThread={openThread}
       handoff={handoff}
@@ -625,6 +657,7 @@ export default function Workspace({
         ) : page === "chat" && thread ? (
           <Chat
             thread={thread}
+            ownSendSequence={ownSendSequence}
             agents={agents}
             tasks={tasks}
             ownerId={ownerId}
@@ -658,6 +691,8 @@ export default function Workspace({
             busy={busy || needsRefresh}
             creating={creating}
             newTitle={newTitle}
+            retryRequired={createRetry}
+            authorizeRetry={() => setCreateRetry(false)}
             setCreating={setCreating}
             setNewTitle={setNewTitle}
             createThread={createThread}

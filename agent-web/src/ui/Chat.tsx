@@ -1,4 +1,4 @@
-import { useEffect, useRef, type FormEvent } from "react";
+import { useLayoutEffect, useRef, type FormEvent } from "react";
 import type { AgentInfo, Mode, Task, Thread } from "../contracts.ts";
 import { availabilityLabel, availabilityTone, taskPeerId } from "./model.ts";
 import {
@@ -11,6 +11,7 @@ import {
 import { Icon } from "./Icons.tsx";
 interface ChatProps {
   thread: Thread;
+  ownSendSequence: number;
   agents: AgentInfo[];
   tasks: Task[];
   ownerId: string | null;
@@ -30,6 +31,7 @@ interface ChatProps {
 }
 export function Chat({
   thread,
+  ownSendSequence,
   agents,
   tasks,
   ownerId,
@@ -47,14 +49,39 @@ export function Chat({
   removeHandoff,
   send,
 }: ChatProps) {
-  const bottom = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (thread.id && thread.messages.length)
-      bottom.current?.scrollIntoView({ block: "end" });
-  }, [thread.id, thread.messages.length]);
+  const conversation = useRef<HTMLElement>(null);
+  const nearBottom = useRef(true);
+  const lastThread = useRef("");
+  const lastOwnSend = useRef(ownSendSequence);
+  // Capture proximity before the next layout; a background update must not yank a reader from history.
+  const updateNearBottom = (element: HTMLElement) => {
+    nearBottom.current =
+      element.scrollHeight - element.scrollTop - element.clientHeight <= 96;
+  };
+  useLayoutEffect(() => {
+    const element = conversation.current;
+    const switched = lastThread.current !== thread.id;
+    const ownSend = lastOwnSend.current !== ownSendSequence;
+    lastThread.current = thread.id;
+    lastOwnSend.current = ownSendSequence;
+    if (
+      element &&
+      (switched ||
+        ownSend ||
+        (thread.messages.length > 0 && nearBottom.current))
+    ) {
+      element.scrollTop = element.scrollHeight;
+      nearBottom.current = true;
+    }
+  }, [thread.id, thread.messages.length, ownSendSequence]);
   return (
     <>
-      <section className="conversation" aria-label="Thread messages">
+      <section
+        ref={conversation}
+        onScroll={(e) => updateNearBottom(e.currentTarget)}
+        className="conversation"
+        aria-label="Thread messages"
+      >
         <div className="conversation-inner">
           <div className="conversation-intro">
             <div className="avatar" data-size="large">
@@ -129,7 +156,6 @@ export function Chat({
               it.
             </Empty>
           )}
-          <div ref={bottom} />
         </div>
       </section>
       <div className="composer-region">

@@ -43,7 +43,7 @@ a:focus-visible {
   --line: #2e3036;
   --text: #f0f0f3;
   --muted: #a4a6b0;
-  --dim: #757985;
+  --dim: #9296a2;
   --accent: #c3adff;
   --accent-soft: #332b48;
   --accent-strong: #b6a0f4;
@@ -534,6 +534,8 @@ a:focus-visible {
 .buzz-workspace .message-header strong {
   font-size: 13px;
   font-weight: 660;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .buzz-workspace .message-header time {
   color: var(--dim);
@@ -582,6 +584,7 @@ a:focus-visible {
 }
 .buzz-workspace .composer-recipient .truncate {
   min-width: 0;
+  flex: 1;
 }
 .buzz-workspace .composer-recipient .text-button {
   flex-shrink: 0;
