@@ -207,3 +207,46 @@ test("browser transport and unreadable success responses keep mutation outcome u
     uncertain,
   );
 });
+
+test("createThread returns only the explicit created ID, regardless of mailbox order", async () => {
+  const thread = (id: string, title: string) => ({
+    id,
+    title,
+    createdAt: "2026-01-01T00:00:00Z",
+    updatedAt: "2026-01-01T00:00:00Z",
+    participants: [],
+    messages: [],
+  });
+  const snapshot = {
+    mode: "live",
+    agents: [],
+    tasks: [],
+    connections: [],
+    generatedAt: "2026-01-01T00:00:00Z",
+    ownerIdentity: { id: "owner", name: "Owner" },
+    threads: [thread("future", "Incoming"), thread("new", "New draft")],
+  };
+  const makeApi = (createdThreadId?: string) =>
+    createLiveApi(
+      "owner-secret",
+      async () =>
+        new Response(JSON.stringify({ ...snapshot, createdThreadId })),
+    );
+  assert.equal(
+    (await makeApi("new").createThread({ title: "New draft" })).createdThreadId,
+    "new",
+  );
+  for (const id of [undefined, "missing"]) {
+    await assert.rejects(
+      () => makeApi(id).createThread({ title: "New draft" }),
+      (error) =>
+        error instanceof WorkspaceApiError &&
+        error.code === "operation_unconfirmed",
+    );
+  }
+  const demo = await createDemoApi().createThread({ title: "Synthetic" });
+  assert.equal(
+    demo.threads.find((t) => t.id === demo.createdThreadId)?.title,
+    "Synthetic",
+  );
+});

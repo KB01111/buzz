@@ -60,7 +60,9 @@ instance first. Do not copy production/private agent tokens into this repository
 
 For frontend development with a private test bridge, start the same Node server
 in one terminal, and run `corepack pnpm -C agent-web dev` from the root in
-another. Vite proxies `/api` to loopback port 4178. Leave
+another. Vite proxies `/api` to the loopback BFF port (4178 by default).
+If you change `BUZZ_WORKSPACE_PORT`, use the same value in the shell or
+`agent-web/.env` when starting Vite. Leave
 `BUZZ_WORKSPACE_ORIGIN` unset for local development; behind a private reverse
 proxy set it to the exact HTTPS browser origin. The production server serves
 its built bundle and API on the same origin. It binds to loopback by default;

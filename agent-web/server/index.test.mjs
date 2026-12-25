@@ -309,6 +309,9 @@ test("workspace groups scoped real tasks and observed history without leaking co
   );
   const s = JSON.stringify(r);
   assert.ok(s.includes("Actual progress") && s.includes("Actual result"));
+  const result = r.threads[0].messages.find((m) => m.id === "ho_1:result");
+  assert.equal(result?.role, "agent");
+  assert.equal(result?.agentId, "chatgpt");
   for (const privateValue of [
     "do-not-project-context",
     "foreign task secret",
@@ -348,6 +351,30 @@ test("results from the owner and tied history retain their attribution and order
       ["Owner result", "user", undefined],
     ],
   );
+});
+test("thread creation identifies the draft even when another thread sorts first", async (t) => {
+  const future = new Date(Date.now() + 60_000).toISOString();
+  const f = await fixture(t, {
+    records: [
+      record("ho_future", {
+        context_id: "incoming-context",
+        from_agent: "muse",
+        to_agent: "operator",
+        title: "Incoming future-dated context",
+        created_at: future,
+        updated_at: future,
+      }),
+    ],
+  });
+  const response = await f.post("/api/threads", { title: "My new draft" });
+  assert.equal(response.status, 200);
+  const { threads, createdThreadId } = await response.json();
+  assert.equal(threads[0].id, "incoming-context");
+  assert.notEqual(createdThreadId, threads[0].id);
+  const draft = threads.find((thread) => thread.id === createdThreadId);
+  assert.equal(draft?.title, "My new draft");
+  assert.deepEqual(draft.messages, []);
+  assert.equal(f.calls.filter((call) => call.method === "POST").length, 0);
 });
 test("dispatch requires confirmation and allowlisted non-self recipient; durable thread and stable same-intent retry", async (t) => {
   const f = await fixture(t),
