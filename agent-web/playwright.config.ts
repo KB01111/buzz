@@ -5,7 +5,9 @@ export default defineConfig({
   use: {
     baseURL: "http://127.0.0.1:5178",
     ...devices["Desktop Chrome"],
-    launchOptions: { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE },
+    launchOptions: {
+      executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE,
+    },
     trace: "retain-on-failure",
   },
   webServer: {

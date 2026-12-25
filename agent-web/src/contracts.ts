@@ -1,5 +1,10 @@
 export type Mode = "demo" | "live";
-export type Availability = "demo" | "setup_required" | "waiting" | "verified" | "unavailable";
+export type Availability =
+  | "demo"
+  | "setup_required"
+  | "waiting"
+  | "verified"
+  | "unavailable";
 export interface AgentInfo {
   id: string;
   name: string;
@@ -26,7 +31,14 @@ export interface Thread {
   participants: string[];
   messages: Message[];
 }
-export type TaskStatus = "submitted" | "working" | "input_required" | "completed" | "failed" | "canceled" | "expired";
+export type TaskStatus =
+  | "submitted"
+  | "working"
+  | "input_required"
+  | "completed"
+  | "failed"
+  | "canceled"
+  | "expired";
 export interface Task {
   id: string;
   threadId: string;
@@ -67,7 +79,9 @@ export interface DispatchInput {
   text: string;
   idempotencyKey: string;
 }
-export interface HandoffInput extends DispatchInput { parentTaskId: string }
+export interface HandoffInput extends DispatchInput {
+  parentTaskId: string;
+}
 export interface WorkspaceApi {
   getSnapshot(): Promise<WorkspaceSnapshot>;
   createThread(input: { title: string }): Promise<WorkspaceSnapshot>;

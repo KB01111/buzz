@@ -6,4 +6,8 @@ import App from "./App.tsx";
 
 const root = document.getElementById("root");
 if (!root) throw new Error("Missing workspace root");
-createRoot(root).render(<StrictMode><App /></StrictMode>);
+createRoot(root).render(
+  <StrictMode>
+    <App />
+  </StrictMode>,
+);
