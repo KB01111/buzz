@@ -18,6 +18,7 @@ import { Icon, type IconName } from "./Icons.tsx";
 import { Avatar, Empty } from "./components.tsx";
 import { Chat, ContextPanel } from "./Chat.tsx";
 import { Pages, TaskRow, type Page } from "./Pages.tsx";
+import { startVisiblePolling, type PollResult } from "./poll.ts";
 import "./workspace.css";
 interface Props {
   api: WorkspaceApi;
@@ -71,6 +72,7 @@ export default function Workspace({
   const session = useRef(0);
   const busyRef = useRef(false);
   const pendingRequest = useRef(false);
+  const pollLoop = useRef<ReturnType<typeof startVisiblePolling> | null>(null);
   const refreshRequired = useRef(false);
   const intents = useRef(new Map<string, IntentToken>());
   useEffect(() => {
@@ -107,63 +109,91 @@ export default function Workspace({
     setCreating(false);
     setNewTitle("");
     intents.current.clear();
-    const refresh = async () => {
-      if (busyRef.current || pendingRequest.current) return;
+    const refresh = async (isCurrent: () => boolean): Promise<PollResult> => {
+      if (!isCurrent() || busyRef.current || pendingRequest.current)
+        return "skipped";
       pendingRequest.current = true;
       const request = ++generation.current;
+      const mayPublish = () =>
+        alive &&
+        session.current === currentSession &&
+        generation.current === request &&
+        !busyRef.current &&
+        isCurrent();
       try {
         const result = await api.getSnapshot();
-        if (
-          alive &&
-          session.current === currentSession &&
-          generation.current === request &&
-          result.mode === mode &&
-          !busyRef.current
-        ) {
-          setSnapshot(result);
-          setRefreshError("");
-          refreshRequired.current = false;
-          setNeedsRefresh(false);
-          if (!initialized) {
-            initialized = true;
-            if (
-              result.threads[0] &&
-              window.matchMedia("(min-width: 641px)").matches
-            ) {
-              setThreadId(result.threads[0].id);
-              setPage("chat");
-            }
+        if (!mayPublish()) return "skipped";
+        if (result.mode !== mode) {
+          setRefreshError("Workspace returned an unexpected connection mode.");
+          return "failure";
+        }
+        setSnapshot(result);
+        setRefreshError("");
+        refreshRequired.current = false;
+        setNeedsRefresh(false);
+        if (!initialized) {
+          initialized = true;
+          if (
+            result.threads[0] &&
+            window.matchMedia("(min-width: 641px)").matches
+          ) {
+            setThreadId(result.threads[0].id);
+            setPage("chat");
           }
         }
+        return "success";
       } catch (err) {
+        // An actual failure affects cadence even when visibility changed,
+        // unless a newer mutation/session superseded this read.
         if (
-          alive &&
-          session.current === currentSession &&
-          generation.current === request &&
-          !busyRef.current
+          !alive ||
+          session.current !== currentSession ||
+          generation.current !== request ||
+          busyRef.current
         )
-          setRefreshError(errorText(err));
+          return "skipped";
+        if (mayPublish()) setRefreshError(errorText(err));
+        return "failure";
       } finally {
-        if (
-          alive &&
-          session.current === currentSession &&
-          generation.current === request
-        ) {
+        if (alive && session.current === currentSession) {
+          // Only the admitted read releases its slot, even if a mutation
+          // superseded its generation. No replacement read can overlap it.
           pendingRequest.current = false;
-          setLoading(false);
+          if (generation.current === request) setLoading(false);
         }
       }
     };
-    void refresh();
-    const timer =
+    const loop =
       mode === "live"
-        ? window.setInterval(() => void refresh(), 5000)
-        : undefined;
+        ? startVisiblePolling({
+            isVisible: () => document.visibilityState === "visible",
+            now: () => performance.now(),
+            schedule: (callback, delay) => {
+              const id = window.setTimeout(callback, delay);
+              return () => window.clearTimeout(id);
+            },
+            refresh,
+          })
+        : null;
+    pollLoop.current = loop;
+    if (loop) {
+      document.addEventListener("visibilitychange", loop.syncVisibility);
+      // A focus event catches a missed visibility transition without starting
+      // an extra read while the tab remains visible or bypassing backoff.
+      window.addEventListener("focus", loop.syncVisibility);
+    } else {
+      void refresh(() => true);
+    }
     return () => {
       alive = false;
       ++session.current;
       ++generation.current;
-      if (timer !== undefined) window.clearInterval(timer);
+      if (loop) {
+        loop.stop();
+        document.removeEventListener("visibilitychange", loop.syncVisibility);
+        window.removeEventListener("focus", loop.syncVisibility);
+      }
+      if (pollLoop.current === loop) pollLoop.current = null;
     };
   }, [api, mode]);
   const agents = snapshot?.agents ?? [];
@@ -234,6 +264,7 @@ export default function Workspace({
       setRefreshError("");
       refreshRequired.current = false;
       setNeedsRefresh(false);
+      pollLoop.current?.resetBackoff();
       after?.(result);
       return true;
     } catch (err) {
@@ -255,7 +286,6 @@ export default function Workspace({
     } finally {
       if (session.current === s && generation.current === g) {
         busyRef.current = false;
-        pendingRequest.current = false;
         setBusy(false);
         setLoading(false);
       }

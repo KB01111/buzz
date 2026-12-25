@@ -74,6 +74,14 @@ ephemeral server-side drafts until their first confirmed handoff; the bridge's
 context ID then supplies durable grouping. Direct consumer chat history is
 not available. Submissions and agent activity are separate states.
 
+Automatic live mailbox refresh runs only while the workspace is visible,
+with a healthy 15-second interval after each refresh finishes. Refresh pauses
+when the tab is hidden and backs off to 30, 60 and at most 120 seconds after
+consecutive read errors;
+returning to the workspace resumes verification. The Refresh control remains
+available for deliberate checks and uncertain operation reconciliation. This
+is a bounded read of the bridge mailbox, not an agent wake or task execution.
+
 ## Connect the agents
 
 Follow the separately operated bridge's connector setup and grant only the

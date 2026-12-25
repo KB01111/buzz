@@ -63,7 +63,7 @@ Successful authenticated reads and actions return a normalized workspace snapsho
 
 Task dispatch/handoff uses an idempotency key scoped to one intent; the same key with changed text, thread, parent or recipient is rejected. Upstream duplicate-key replies are checked against the actual expected task/identity/context/parent. If a valid write was accepted but refresh failed, report confirmed acceptance and request refresh; if the write outcome is unconfirmed, preserve the draft and require fresh mailbox inspection before further operations. Never blindly retry replies or cancellations. Definitive local rejection remains distinct from uncertainty.
 
-Mailbox lists and histories are bounded, not global. Truncate or omit long history with explicit notices and preserve task IDs/states for retained records. Refresh failure may display the last verified snapshot with an error, never silently fabricate freshness. Mutations and refreshes must not race across browser sessions; read-only polling stops on disconnect/mode change. No polling creates work or posts messages.
+Mailbox lists and histories are bounded, not global. Truncate or omit long history with explicit notices and preserve task IDs/states for retained records. Refresh failure may display the last verified snapshot with an error, never silently fabricate freshness. Mutations and refreshes must not race across browser sessions; read-only polling pauses in hidden tabs, backs off after repeated failures, resumes on visibility, and stops on disconnect/mode change. Manual refresh and mutation reconciliation retain explicit controls. No polling creates work or posts messages.
 
 ## Security, configuration and limitations
 
