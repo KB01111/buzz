@@ -580,6 +580,12 @@ a:focus-visible {
   color: var(--muted);
   font-size: 12px;
 }
+.buzz-workspace .composer-recipient .truncate {
+  min-width: 0;
+}
+.buzz-workspace .composer-recipient .text-button {
+  flex-shrink: 0;
+}
 .buzz-workspace .composer-recipient select {
   min-width: 0;
   border: 1px solid var(--line);

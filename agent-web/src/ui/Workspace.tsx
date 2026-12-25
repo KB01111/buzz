@@ -196,9 +196,9 @@ export default function Workspace({
       ? (thread?.title ?? "Thread")
       : (nav.find((n) => n.id === page)?.title ?? "Workspace");
   // A mutation invalidates any earlier poll; no optimistic delivered message or fake task is inserted.
-  const mutation = async (
-    work: () => Promise<WorkspaceSnapshot>,
-    after?: (result: WorkspaceSnapshot) => void,
+  const mutation = async <Result extends WorkspaceSnapshot>(
+    work: () => Promise<Result>,
+    after?: (result: Result) => void,
     reconcile?: (
       outcome: "accepted_refresh_required" | "operation_unconfirmed",
     ) => void,
@@ -276,14 +276,12 @@ export default function Workspace({
     event.preventDefault();
     const value = newTitle.trim();
     if (!value || busy || snapshot?.mode !== mode) return;
-    const before = new Set(threads.map((t) => t.id));
     await mutation(
       () => api.createThread({ title: value }),
-      (result) => {
-        const added = result.threads.find((t) => !before.has(t.id));
+      ({ createdThreadId }) => {
         setNewTitle("");
         setCreating(false);
-        if (added) openThread(added.id);
+        openThread(createdThreadId);
       },
       () => {
         setNewTitle("");
@@ -317,6 +315,11 @@ export default function Workspace({
       crypto.randomUUID(),
     );
     intents.current.set(fingerprint, intent);
+    const clearAcceptedIntent = () => {
+      setDrafts((prev) => ({ ...prev, [draftKey]: "" }));
+      setHandoffTask("");
+      intents.current.delete(fingerprint);
+    };
     await mutation(
       () =>
         selectedHandoff
@@ -326,16 +329,9 @@ export default function Workspace({
               idempotencyKey: intent.key,
             })
           : api.dispatch({ ...input, idempotencyKey: intent.key }),
-      () => {
-        setDrafts((prev) => ({ ...prev, [draftKey]: "" }));
-        setHandoffTask("");
-        intents.current.delete(fingerprint);
-      },
+      clearAcceptedIntent,
       (outcome) => {
-        if (outcome === "accepted_refresh_required") {
-          setDrafts((prev) => ({ ...prev, [draftKey]: "" }));
-          setHandoffTask("");
-        }
+        if (outcome === "accepted_refresh_required") clearAcceptedIntent();
       },
     );
   };
@@ -411,6 +407,7 @@ export default function Workspace({
       key={task.id}
       task={task}
       agents={agents}
+      ownerId={ownerId}
       busy={busy || needsRefresh}
       replyTask={replyTask}
       replyText={replyText}
@@ -630,6 +627,7 @@ export default function Workspace({
             thread={thread}
             agents={agents}
             tasks={tasks}
+            ownerId={ownerId}
             ownerName={snapshot?.ownerIdentity?.name}
             mode={mode}
             busy={busy || needsRefresh}
@@ -675,6 +673,7 @@ export default function Workspace({
         <ContextPanel
           agents={agents}
           visibleTasks={visibleTasks}
+          ownerId={ownerId}
           busy={busy || needsRefresh}
           mode={mode}
           modeBadge={modeBadge}

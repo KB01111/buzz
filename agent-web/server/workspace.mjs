@@ -229,11 +229,11 @@ function buildProjection(
         message(
           `${row.id}:result`,
           row.context_id,
-          "agent",
+          row.to_agent === identity ? "user" : "agent",
           response,
           row.updated_at,
           row.id,
-          row.to_agent,
+          row.to_agent === identity ? undefined : row.to_agent,
         ),
       );
     if (failure)
@@ -277,10 +277,9 @@ function buildProjection(
   const threads = [...threadsById.values()].sort((a, b) =>
     sortTime(b.updatedAt, a.updatedAt),
   );
+  // Stable sorting keeps requests and recorded history in order for ties.
   for (const thread of threads)
-    thread.messages.sort(
-      (a, b) => sortTime(a.createdAt, b.createdAt) || a.id.localeCompare(b.id),
-    );
+    thread.messages.sort((a, b) => sortTime(a.createdAt, b.createdAt));
   tasks.sort((a, b) => sortTime(b.createdAt, a.createdAt));
   const generatedAt = new Date().toISOString();
   const connections = [

@@ -18,7 +18,7 @@ import {
   TaskBadge,
 } from "./components.tsx";
 import { Icon } from "./Icons.tsx";
-import { activeTask } from "./model.ts";
+import { activeTask, taskPeerId } from "./model.ts";
 export type Page =
   | "threads"
   | "chat"
@@ -331,6 +331,7 @@ export function Pages({
 interface TaskRowProps {
   task: Task;
   agents: AgentInfo[];
+  ownerId: string | null;
   busy: boolean;
   replyTask: string;
   replyText: string;
@@ -344,6 +345,7 @@ interface TaskRowProps {
 export function TaskRow({
   task,
   agents,
+  ownerId,
   busy,
   replyTask,
   replyText,
@@ -354,15 +356,17 @@ export function TaskRow({
   handoff,
   cancelTask,
 }: TaskRowProps) {
+  const peerId = taskPeerId(task, ownerId);
+  const peerName = agentName(agents, peerId);
   return (
     <article className="list-row">
       <Avatar
-        name={agentName(agents, task.agentId)}
-        kind={agents.find((a) => a.id === task.agentId)?.kind}
+        name={peerName}
+        kind={agents.find((a) => a.id === peerId)?.kind}
       />
       <div className="list-row-copy">
         <div className="message-header">
-          <strong>{agentName(agents, task.agentId)}</strong>
+          <strong>{peerName}</strong>
           <TaskBadge task={task} />
           <span className="small muted">{task.source}</span>
         </div>
@@ -390,9 +394,7 @@ export function TaskRow({
             style={{ marginTop: 12 }}
           >
             <div className="form-field">
-              <label htmlFor="task-reply">
-                Reply to {agentName(agents, task.agentId)}
-              </label>
+              <label htmlFor="task-reply">Reply to {peerName}</label>
               <textarea
                 id="task-reply"
                 value={replyText}

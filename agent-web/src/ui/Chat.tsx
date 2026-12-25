@@ -1,6 +1,6 @@
 import { useEffect, useRef, type FormEvent } from "react";
 import type { AgentInfo, Mode, Task, Thread } from "../contracts.ts";
-import { availabilityLabel, availabilityTone } from "./model.ts";
+import { availabilityLabel, availabilityTone, taskPeerId } from "./model.ts";
 import {
   agentName,
   Avatar,
@@ -13,6 +13,7 @@ interface ChatProps {
   thread: Thread;
   agents: AgentInfo[];
   tasks: Task[];
+  ownerId: string | null;
   ownerName?: string;
   mode: Mode;
   busy: boolean;
@@ -31,6 +32,7 @@ export function Chat({
   thread,
   agents,
   tasks,
+  ownerId,
   ownerName,
   mode,
   busy,
@@ -135,8 +137,9 @@ export function Chat({
           {selectedHandoff && (
             <div className="composer-recipient">
               <Icon name="handoff" />
-              <span>
-                Handoff · {agentName(agents, selectedHandoff.agentId)}
+              <span className="truncate">
+                Handoff ·{" "}
+                {agentName(agents, taskPeerId(selectedHandoff, ownerId))}
               </span>
               <button
                 type="button"
@@ -208,6 +211,7 @@ export function Chat({
 interface ContextProps {
   agents: AgentInfo[];
   visibleTasks: Task[];
+  ownerId: string | null;
   busy: boolean;
   mode: Mode;
   modeBadge: string;
@@ -218,6 +222,7 @@ interface ContextProps {
 export function ContextPanel({
   agents,
   visibleTasks,
+  ownerId,
   busy,
   mode,
   modeBadge,
@@ -276,7 +281,7 @@ export function ContextPanel({
             <div className="context-card" key={t.id}>
               <TaskBadge task={t} />
               <h3>{t.request}</h3>
-              <p>{agentName(agents, t.agentId)}</p>
+              <p>{agentName(agents, taskPeerId(t, ownerId))}</p>
               <button
                 type="button"
                 className="text-button small"

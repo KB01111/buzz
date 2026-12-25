@@ -79,13 +79,14 @@ export default function App() {
         <dialog
           ref={dialog}
           className="connection-dialog"
+          aria-labelledby="connection-dialog-title"
           onCancel={(event) => {
             event.preventDefault();
             closeConnect();
           }}
         >
           <form onSubmit={connect}>
-            <h2>Connect to your handoff bridge</h2>
+            <h2 id="connection-dialog-title">Connect to your handoff bridge</h2>
             <p>
               Use your server-configured workspace token to verify the bridge
               and its delegated identity. Connecting does not wake or sign in to

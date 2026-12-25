@@ -235,7 +235,20 @@ export function createLiveApi(
   }
   return {
     getSnapshot: () => request("/api/workspace"),
-    createThread: (input) => request("/api/threads", input),
+    async createThread(input) {
+      const snapshot = await request("/api/threads", input);
+      const createdThreadId =
+        "createdThreadId" in snapshot ? snapshot.createdThreadId : undefined;
+      if (
+        typeof createdThreadId !== "string" ||
+        !snapshot.threads.some((thread) => thread.id === createdThreadId)
+      )
+        throw new WorkspaceApiError(
+          "The created thread could not be identified. Refresh the mailbox before trying again.",
+          "operation_unconfirmed",
+        );
+      return { ...snapshot, createdThreadId };
+    },
     dispatch: (input) => request("/api/dispatch", { ...input, confirm: true }),
     handoff: (input) => request("/api/handoffs", { ...input, confirm: true }),
     reply: (input) => request("/api/reply", input),
@@ -519,16 +532,17 @@ export function createDemoApi(): WorkspaceApi {
       return output();
     },
     async createThread({ title }) {
-      const timestamp = now();
+      const timestamp = now(),
+        createdThreadId = id();
       snapshot.threads.unshift({
-        id: id(),
+        id: createdThreadId,
         title: requiredText(title, "Title", 120),
         createdAt: timestamp,
         updatedAt: timestamp,
         participants: [],
         messages: [],
       });
-      return output();
+      return { ...output(), createdThreadId };
     },
     async dispatch(input) {
       return submit(input);

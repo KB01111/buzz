@@ -69,5 +69,7 @@ export function intentKey(
     return previous;
   return { key: create(), input: { ...input } };
 }
+export const taskPeerId = (task: Task, ownerId: string | null) =>
+  task.agentId === ownerId ? task.fromAgentId : task.agentId;
 export const activeTask = (task: Task) =>
   ["submitted", "working", "input_required"].includes(task.status);

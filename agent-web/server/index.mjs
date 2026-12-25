@@ -448,10 +448,10 @@ export function createServer({
       const id = randomUUID(),
         now = new Date().toISOString();
       drafts.set(id, { id, title, createdAt: now, updatedAt: now });
-      return workspace(
-        res,
-        projectWorkspace(bridge, records, drafts, { partial }),
-      );
+      return workspace(res, {
+        ...projectWorkspace(bridge, records, drafts, { partial }),
+        createdThreadId: id,
+      });
     }
     if (req.method === "POST" && path === "/api/dispatch")
       return workspace(res, await dispatch(req, false), true);

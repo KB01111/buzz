@@ -84,7 +84,10 @@ export interface HandoffInput extends DispatchInput {
 }
 export interface WorkspaceApi {
   getSnapshot(): Promise<WorkspaceSnapshot>;
-  createThread(input: { title: string }): Promise<WorkspaceSnapshot>;
+  /** Return the updated snapshot and the ID of the newly created thread. */
+  createThread(input: {
+    title: string;
+  }): Promise<WorkspaceSnapshot & { createdThreadId: string }>;
   dispatch(input: DispatchInput): Promise<WorkspaceSnapshot>;
   handoff(input: HandoffInput): Promise<WorkspaceSnapshot>;
   reply(input: { taskId: string; text: string }): Promise<WorkspaceSnapshot>;

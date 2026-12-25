@@ -318,11 +318,44 @@ test("workspace groups scoped real tasks and observed history without leaking co
   ])
     assert.ok(!s.includes(privateValue));
 });
+test("results from the owner and tied history retain their attribution and order", async (t) => {
+  const f = await fixture(t, {
+    records: [
+      record("ho_incoming", {
+        from_agent: "muse",
+        to_agent: "operator",
+        task: "Review this incoming request",
+        status: "completed",
+        result: "Owner result",
+        history: Array.from({ length: 11 }, (_, i) => ({
+          actor: "operator",
+          kind: "message",
+          message: i === 2 || i === 10 ? `Owner update ${i}` : "",
+          created_at: NOW,
+        })),
+      }),
+    ],
+  });
+  const response = await f.request("/api/workspace");
+  assert.equal(response.status, 200);
+  const { threads } = await response.json();
+  assert.deepEqual(
+    threads[0].messages.map(({ text, role, agentId }) => [text, role, agentId]),
+    [
+      ["Review this incoming request", "agent", "muse"],
+      ["Owner update 2", "user", undefined],
+      ["Owner update 10", "user", undefined],
+      ["Owner result", "user", undefined],
+    ],
+  );
+});
 test("dispatch requires confirmation and allowlisted non-self recipient; durable thread and stable same-intent retry", async (t) => {
   const f = await fixture(t),
     draft = await f.post("/api/threads", { title: "Build a tool" });
   assert.equal(draft.status, 200);
-  const thread = (await draft.json()).threads[0];
+  const { threads, createdThreadId } = await draft.json();
+  const thread = threads.find((item) => item.id === createdThreadId);
+  assert.equal(thread?.title, "Build a tool");
   const base = {
     threadId: thread.id,
     agentId: "chatgpt",
