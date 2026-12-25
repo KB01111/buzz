@@ -2,6 +2,9 @@
 /target/
 /dist/
 /admin-web/dist/
+/agent-web/dist/
+/agent-web/playwright-report/
+/agent-web/test-results/
 
 # Python cache
 __pycache__/
